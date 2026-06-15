@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>関与先収益分析アプリ</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <style>
+    :root {
+      --bg:#f5f7fb; --card:#fff; --text:#1d2a3a; --muted:#69768a; --line:#dce3ee; --primary:#2563eb; --bad:#dc2626;
+      --hl-client-name:#ede9fe; --hl-monthly-fee:#fee2e2; --hl-advisory-ratio:#ffedd5; --hl-annual-advisory:#ecfccb;
+      --quad-self:#e8f2ff; --quad-self-border:#6aa5e8; --quad-self-head:#2f69a1;
+      --quad-nonself:#fff9d9; --quad-nonself-border:#e0bb25; --quad-nonself-head:#8f7a00;
+      --axis-top:#3d8a20; --axis-top-text:#ffffff;
+      --axis-left-self:#0e2d6d; --axis-left-self-text:#ffffff;
+      --axis-left-nonself:#fff200; --axis-left-nonself-text:#111111;
+      --table-self:#d9ebff; --table-nonself:#fff8cf;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif}
+    .wrap{max-width:1760px;margin:0 auto;padding:20px}
+    h1{margin:0 0 8px;font-size:28px}
+    .sub{color:var(--muted);margin-bottom:16px;line-height:1.6}
+    .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 2px 10px rgba(15,23,42,.04);margin-bottom:16px}
+    .panel-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+    .panel-header h2{margin:0;font-size:18px}
+    .panel-body.hidden{display:none}
+    .toggle-btn,.file-label,.primary-btn,.secondary-btn{border:0;background:var(--primary);color:#fff;padding:10px 14px;border-radius:10px;cursor:pointer;font-size:14px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+    .toggle-btn,.secondary-btn{background:#fff;color:var(--text);border:1px solid var(--line)}
+    .toggle-btn{padding:6px 10px;font-size:12px}
+    input[type=file]{display:none}
+    .btns{display:flex;gap:10px;flex-wrap:wrap}
+    .row{display:grid;gap:12px;grid-template-columns:repeat(12,minmax(0,1fr))}
+    .col-3{grid-column:span 3}.col-4{grid-column:span 4}.col-6{grid-column:span 6}.col-8{grid-column:span 8}.col-12{grid-column:span 12}
+    @media (max-width:1100px){.col-3,.col-4,.col-6,.col-8,.col-12{grid-column:span 12}}
+    .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600}
+    .field input,.field select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:14px}
+    .mapping-grid{display:grid;grid-template-columns:220px 1fr 1fr;gap:10px;align-items:center}
+    @media (max-width:900px){.mapping-grid{grid-template-columns:1fr}}
+    .required{color:var(--bad);font-size:12px;font-weight:700;margin-left:8px}
+    .status,.mini-status{padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);line-height:1.6}
+    .status{margin-top:8px}.status.error,.mini-status.error{background:#fff1f2;border-color:#fecdd3;color:#9f1239}.mini-status.ok{background:#ecfeff;border-color:#a5f3fc;color:#155e75}
+    .cards{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+    @media (max-width:1100px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}} @media (max-width:680px){.cards{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}.card .label{color:var(--muted);font-size:12px;font-weight:600}.card .value{font-size:26px;font-weight:800;margin-top:6px}.card .note{font-size:12px;color:var(--muted);margin-top:6px}
+    .table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:70vh} table{width:100%;border-collapse:collapse;background:#fff}
+    th,td{border-bottom:1px solid var(--line);padding:10px 12px;text-align:right;font-size:13px;white-space:nowrap} th.fixed-left,td.fixed-left{text-align:left} th{position:sticky;top:0;background:#f8fafc;z-index:2;cursor:pointer} tbody tr:hover{background:#f8fbff}
+    .small{font-size:12px;color:var(--muted)} .footer-note{color:var(--muted);font-size:12px;line-height:1.7} .hidden{display:none !important}
+    th.col-clientName,td.col-clientName{background:var(--hl-client-name);font-weight:700}
+    th.col-monthlyFee,td.col-monthlyFee{background:var(--hl-monthly-fee);font-weight:700}
+    th.col-advisoryRatio,td.col-advisoryRatio{background:var(--hl-advisory-ratio);font-weight:700}
+    th.col-annualAdvisory,td.col-annualAdvisory{background:var(--hl-annual-advisory);font-weight:700}
+    th.agg-auditorName,td.agg-auditorName{background:var(--hl-client-name);font-weight:700}
+    th.agg-avgMonthlyFee,td.agg-avgMonthlyFee{background:var(--hl-monthly-fee);font-weight:700}
+    th.agg-avgAdvisoryRatio,td.agg-avgAdvisoryRatio{background:var(--hl-advisory-ratio);font-weight:700}
+    .mapping-sheet-summary{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
+    @media (max-width:1100px){.mapping-sheet-summary{grid-template-columns:repeat(2,minmax(0,1fr))}} @media (max-width:680px){.mapping-sheet-summary{grid-template-columns:1fr}}
+    .sheet-mini-card{padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}.sheet-mini-card .k{font-size:12px;color:var(--muted)}.sheet-mini-card .v{font-size:24px;font-weight:800;margin-top:4px}
+    .matrix-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+    .matrix-title .main{font-size:18px;font-weight:800}
+    .matrix-layout{display:grid;grid-template-columns:72px 1fr 1fr;gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+    @media (max-width:1200px){.matrix-layout{grid-template-columns:1fr}.axis-left{display:none!important}.axis-top-spacer{display:none!important}}
+    .axis-top-spacer{background:#ececec;border-right:1px solid var(--line);min-height:52px}
+    .axis-top{background:var(--axis-top);color:var(--axis-top-text);padding:10px 12px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:12px;border-left:1px solid rgba(255,255,255,.25)}
+    .axis-top small{font-size:14px;font-weight:700;color:var(--axis-top-text)}
+    .axis-left{display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;text-orientation:mixed;font-size:18px;font-weight:800;letter-spacing:.2em;border-top:1px solid var(--line)}
+    .axis-left.self{background:var(--axis-left-self);color:var(--axis-left-self-text)}
+    .axis-left.nonself{background:var(--axis-left-nonself);color:var(--axis-left-nonself-text)}
+    .quadrant-card{border-left:1px solid var(--line);border-top:1px solid var(--line);overflow:hidden;background:#fff}
+    .quadrant-card.self{background:var(--table-self);border-color:var(--quad-self-border)}
+    .quadrant-card.nonself{background:var(--table-nonself);border-color:var(--quad-nonself-border)}
+    .quadrant-head{padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--line);font-weight:700}
+    .quadrant-card.self .quadrant-head{color:var(--quad-self-head);background:rgba(255,255,255,.55)}
+    .quadrant-card.nonself .quadrant-head{color:var(--quad-nonself-head);background:rgba(255,255,255,.7)}
+    .quadrant-head .subcap{font-size:12px;color:var(--muted);font-weight:600}
+    .quadrant-table-wrap{overflow:auto;max-height:52vh}
+    .quadrant-table{background:transparent}.quadrant-table th{position:sticky;top:0}
+    .quadrant-card.self .quadrant-table tbody td{background:var(--table-self);border-bottom:1px solid #8cc0ef}
+    .quadrant-card.nonself .quadrant-table tbody td{background:var(--table-nonself);border-bottom:1px solid #e7cc4d}
+    .quadrant-card.self .quadrant-table thead th{background:#ffffff}
+    .quadrant-card.nonself .quadrant-table thead th{background:#fffef2}
+    .chip{display:inline-block;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700}.chip.self{background:var(--quad-self);color:#286b37}.chip.nonself{background:var(--quad-nonself);color:#8c7200}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>関与先収益分析アプリ</h1>
+  <div class="sub">Excelファイルを読み込み、関与先ごとの売上高・月次顧問料・決算報酬を自動認識して収益分析を行います。表示列は <strong>年間報酬合計比率まで</strong> とし、監査担当者名は読み込み元に存在する場合のみ関与先名の右隣に表示します。関与先マッピングシートは <strong>横軸を月次顧問料または売上高から選択し、中央値基準 × 自計化/未自計化</strong> の四象限で表示します。</div>
+
+  <div class="panel"><div class="panel-header"><h2>1. ファイル読込</h2></div><div class="panel-body"><div class="row"><div class="col-12"><label class="file-label" for="fileInput">Excelファイルを選択（.xlsx / .xls）</label><input id="fileInput" type="file" accept=".xlsx,.xls" /><div id="fileName" class="small" style="margin-top:8px;">未選択</div></div></div><div class="footer-note" style="margin-top:8px;">・ファイルの秘密度ラベルを解除してください。<br>・必須項目が切り出されていないファイルは正しく読み込めない場合があります。<br>・ただし、必須項目が不足していても不完全な形でマッピングを作成し、確認を進められるようにしています。</div><div id="status" class="status">Excelファイルを選択すると、1行目の見出しから自動で列対応を判定します。</div></div></div>
+
+  <div class="panel"><div class="panel-header"><h2>2. 項目マッピング確認</h2><button class="toggle-btn" data-target="mappingSection">非表示</button></div><div class="panel-body" id="mappingSection"><div class="small" style="margin-bottom:10px;">自動認識結果を確認し、必要に応じて手動で変更できます。任意項目・決算月・監査担当者名・利用システム・決算報酬額は任意です。</div><div class="mapping-grid"><div><strong>アプリ項目</strong></div><div><strong>Excel列</strong></div><div><strong>備考</strong></div><div>関与先コード <span class="required">必須</span></div><div><select id="map-clientCode"></select></div><div class="small">関与先コードとして表示・検索に使用</div><div>関与先名（商号） <span class="required">必須</span></div><div><select id="map-clientName"></select></div><div class="small">名称表示・検索に使用</div><div>監査担当者名 <span class="small">任意</span></div><div><select id="map-auditorName"></select></div><div class="small">列がある場合のみ関与先名の右隣に表示／担当者別集計に使用</div><div>利用システム <span class="small">任意</span></div><div><select id="map-systemName"></select></div><div class="small">関与先マッピングシートの自計化／未自計化判定に使用（初期表示は自計システム名）</div><div>売上高 <span class="required">必須</span></div><div><select id="map-sales"></select></div><div class="small">基準期間課税売上高</div><div>月次顧問料 <span class="required">必須</span></div><div><select id="map-monthlyFee"></select></div><div class="small">通常は月額顧問料を想定</div><div>決算報酬額 <span class="small">任意</span></div><div><select id="map-settlementFee"></select></div><div class="small">未設定の場合でも不完全な形で分析を継続します</div><div>任意項目 <span class="small">任意</span></div><div><select id="map-optionalItem"></select></div><div class="small">Excel列が未設定の場合は非表示。業種など任意の補足項目を表示できます。</div><div>決算月 <span class="small">任意</span></div><div><select id="map-fiscalMonth"></select></div><div class="small">「決算月１」なども候補に含めます</div></div><div class="btns"><button id="applyBtn" class="primary-btn">マッピングを反映して分析</button></div></div></div>
+
+  <div class="panel"><div class="panel-header"><h2>2-1. 追加機能設定</h2><button class="toggle-btn" data-target="featureSection">非表示</button></div><div class="panel-body" id="featureSection"><div class="row"><div class="col-4 field"><label>監査担当者別集計機能の利用可否</label><select id="auditorAggregationEnabled"><option value="yes">利用する</option><option value="no">利用しない</option></select></div><div class="col-4 field"><label>関与先マッピングシート機能の利用可否</label><select id="mappingSheetEnabled"><option value="yes">利用する</option><option value="no">利用しない</option></select></div><div class="col-4"><div id="featureStatus" class="mini-status">個別に利用可否を設定できます。監査担当者別集計は監査担当者名、関与先マッピングシートは利用システムがあると精度が高まります。</div></div></div></div></div>
+
+  <div class="panel"><div class="panel-header"><h2>3. 絞込条件</h2><button class="toggle-btn" data-target="filterSection">非表示</button></div><div class="panel-body" id="filterSection"><div class="row"><div class="col-3 field"><label>関与先名・コード・監査担当者名で検索</label><input id="keyword" type="text" placeholder="例：株式会社 / 201 / 山田 / 田中" /></div><div class="col-3 field" id="optionalFilterWrap"><label id="optionalFilterLabel">任意項目</label><select id="optionalFilter"><option value="">すべて</option></select></div><div class="col-3 field"><label>決算月</label><select id="fiscalMonthFilter"><option value="">すべて</option></select></div><div class="col-3 field"><label>年間顧問料比率（以上）</label><input id="minRatio" type="number" min="0" step="0.1" placeholder="例：1.0" /></div></div></div></div>
+
+  <div class="cards"><div class="card"><div class="label">対象件数</div><div class="value" id="sumCount">0</div><div class="note">絞込後</div></div><div class="card"><div class="label">平均 月次顧問料</div><div class="value" id="sumMonthly">-</div><div class="note">円</div></div><div class="card"><div class="label">平均 年間顧問料比率</div><div class="value" id="sumRatio">-</div><div class="note">年間顧問料 ÷ 売上高</div></div><div class="card"><div class="label">平均 年間報酬合計比率</div><div class="value" id="sumTotalRatio">-</div><div class="note">（年間顧問料＋決算報酬）÷ 売上高</div></div></div>
+
+  <div class="panel" style="margin-top:16px;"><div class="panel-header"><h2>4. 分析結果一覧</h2><button class="toggle-btn" data-target="resultSection">非表示</button></div><div class="panel-body" id="resultSection"><div class="small" style="margin-bottom:8px;">表示列は年間報酬合計比率までです。監査担当者名は読み込み元に列がある場合のみ、関与先名の右隣に表示します。任意項目はExcel列が未設定の場合は非表示です。</div><div class="small" style="margin-bottom:8px;">色付け列：関与先名、月次顧問料、年間顧問料比率、年間顧問料（年間報酬合計は年間顧問料と異なる場合のみ同色表示）</div><div class="table-wrap"><table id="resultTable"><thead></thead><tbody></tbody></table></div></div></div>
+
+  <div class="panel"><div class="panel-header"><h2>5. 監査担当者別集計結果</h2><button class="toggle-btn" data-target="aggSection">非表示</button></div><div class="panel-body" id="aggSection"><div id="auditorAggregationMessage" class="mini-status">監査担当者別集計は未実行です。</div><div class="table-wrap" style="margin-top:10px;"><table id="auditorAggregationTable"><thead></thead><tbody></tbody></table></div><div class="footer-note" style="margin-top:8px;">※ 監査担当者別集計は、現在の絞込結果を基に再計算します。</div></div></div>
+
+  <div class="panel"><div class="panel-header"><h2>6. 関与先マッピングシート</h2><button class="toggle-btn" data-target="mapSheetSection">非表示</button></div><div class="panel-body" id="mapSheetSection"><div class="row" style="margin-bottom:12px;"><div class="col-3 field"><label>作成対象</label><select id="mappingSheetScopeSelect"><option value="__all__">全体</option></select></div><div class="col-3 field"><label>横軸の設定</label><select id="mappingSheetAxisSelect"><option value="monthlyFee">月次顧問料</option><option value="sales">売上高</option></select></div><div class="col-3 field"><label>Excel切り出し</label><div class="btns" style="margin-top:0;"><button id="mappingSheetExportBtn" class="secondary-btn">関与先マッピングシートをExcel出力</button></div></div><div class="col-3"><div id="mappingSheetScopeStatus" class="mini-status">全体または任意の監査担当者を選択し、横軸を月次顧問料または売上高から選んでマッピングシートを作成できます。</div></div></div><div id="mappingSheetMessage" class="mini-status">関与先マッピングシートは未実行です。</div><div id="mappingSheetResult" style="margin-top:12px;"></div><div class="footer-note" style="margin-top:8px;">※ 四象限の横軸は「月次顧問料」または「売上高」（中央値基準）で切替可能、縦軸は自計化（利用システムが空欄または財務エントリの場合は未自計化）です。</div></div></div>
+
+  <div class="panel"><div class="panel-header"><h2>7. 現時点で実装している経営指標</h2><button class="toggle-btn" data-target="metricSection">非表示</button></div><div class="panel-body" id="metricSection"><ul><li><strong>年間顧問料比率</strong> ＝ （月次顧問料 × 12） ÷ 売上高</li><li><strong>年間報酬合計比率</strong> ＝ （月次顧問料 × 12 ＋ 決算報酬） ÷ 売上高</li></ul><div class="footer-note">将来的に追加したい指標が決まれば、このHTMLに追記できます。</div></div></div>
+</div>
+
+<script>
+(() => {
+  const state = { rawRows: [], headers: [], mappedRows: [], filteredRows: [], sortKey: 'annualTotalFee', sortDir: 'desc', hasAuditorName: false, hasSystemName: false, hasOptionalItem: false, optionalItemLabel: '任意項目' };
+  const baseColumns = [
+    { key: 'clientCode', label: '関与先コード', type: 'text' },
+    { key: 'clientName', label: '関与先名', type: 'text', className: 'col-clientName' },
+    { key: 'auditorName', label: '監査担当者名', type: 'text', optional: true },
+    { key: 'optionalItem', label: '任意項目', type: 'text', optionalName: true },
+    { key: 'fiscalMonth', label: '決算月', type: 'text' },
+    { key: 'sales', label: '売上高', type: 'number' },
+    { key: 'monthlyFee', label: '月次顧問料', type: 'number', className: 'col-monthlyFee' },
+    { key: 'settlementFee', label: '決算報酬', type: 'number' },
+    { key: 'annualAdvisory', label: '年間顧問料', type: 'number', className: 'col-annualAdvisory' },
+    { key: 'annualTotalFee', label: '年間報酬合計', type: 'number' },
+    { key: 'advisoryRatio', label: '年間顧問料比率', type: 'percent', className: 'col-advisoryRatio' },
+    { key: 'totalFeeRatio', label: '年間報酬合計比率', type: 'percent' }
+  ];
+  const aggregateColumns = [
+    { key: 'auditorName', label: '監査担当者名', type: 'text', className: 'agg-auditorName' },
+    { key: 'count', label: '件数', type: 'integer' },
+    { key: 'avgMonthlyFee', label: '平均 月次顧問料', type: 'number', className: 'agg-avgMonthlyFee' },
+    { key: 'avgAnnualAdvisory', label: '平均 年間顧問料', type: 'number' },
+    { key: 'avgAnnualTotalFee', label: '平均 年間報酬合計', type: 'number' },
+    { key: 'avgAdvisoryRatio', label: '平均 年間顧問料比率', type: 'percent', className: 'agg-avgAdvisoryRatio' },
+    { key: 'avgTotalFeeRatio', label: '平均 年間報酬合計比率', type: 'percent' },
+    { key: 'sumAnnualTotalFee', label: '年間報酬合計 合計', type: 'number' }
+  ];
+  const els = {
+    fileInput: document.getElementById('fileInput'), fileName: document.getElementById('fileName'), status: document.getElementById('status'), applyBtn: document.getElementById('applyBtn'),
+    keyword: document.getElementById('keyword'), optionalFilterWrap: document.getElementById('optionalFilterWrap'), optionalFilterLabel: document.getElementById('optionalFilterLabel'), optionalFilter: document.getElementById('optionalFilter'), fiscalMonthFilter: document.getElementById('fiscalMonthFilter'), minRatio: document.getElementById('minRatio'),
+    auditorAggregationEnabled: document.getElementById('auditorAggregationEnabled'), mappingSheetEnabled: document.getElementById('mappingSheetEnabled'), featureStatus: document.getElementById('featureStatus'),
+    resultTableHead: document.querySelector('#resultTable thead'), resultTableBody: document.querySelector('#resultTable tbody'),
+    auditorAggregationMessage: document.getElementById('auditorAggregationMessage'), auditorAggregationTableHead: document.querySelector('#auditorAggregationTable thead'), auditorAggregationTableBody: document.querySelector('#auditorAggregationTable tbody'),
+    mappingSheetMessage: document.getElementById('mappingSheetMessage'), mappingSheetResult: document.getElementById('mappingSheetResult'), mappingSheetScopeSelect: document.getElementById('mappingSheetScopeSelect'), mappingSheetAxisSelect: document.getElementById('mappingSheetAxisSelect'), mappingSheetExportBtn: document.getElementById('mappingSheetExportBtn'), mappingSheetScopeStatus: document.getElementById('mappingSheetScopeStatus'),
+    sumCount: document.getElementById('sumCount'), sumMonthly: document.getElementById('sumMonthly'), sumRatio: document.getElementById('sumRatio'), sumTotalRatio: document.getElementById('sumTotalRatio'),
+    mapping: { clientCode: document.getElementById('map-clientCode'), clientName: document.getElementById('map-clientName'), auditorName: document.getElementById('map-auditorName'), systemName: document.getElementById('map-systemName'), sales: document.getElementById('map-sales'), monthlyFee: document.getElementById('map-monthlyFee'), settlementFee: document.getElementById('map-settlementFee'), optionalItem: document.getElementById('map-optionalItem'), fiscalMonth: document.getElementById('map-fiscalMonth') }
+  };
+  const aliasGroups = { clientCode:['関与先コード','顧問先コード','得意先コード'], clientName:['商号','関与先名','会社名','顧問先名'], auditorName:['監査担当者名','担当者名','監査担当者'], systemName:['自計システム名','自計ｼｽﾃﾑ名','利用システム','財務基本システム名','財務基本ｼｽﾃﾑ名','システム名'], sales:['基準期間課税売上高','売上高','年商','課税売上高'], monthlyFee:['受託_顧問報酬額','受託＿顧問報酬額','顧問報酬額','月次顧問料','顧問料'], settlementFee:['受託_決算報酬額','受託＿決算報酬額','決算報酬額','決算料','申告報酬額'], optionalItem:['業種','業種名','業態','任意項目'], fiscalMonth:['決算月1','決算月１','決算月','決算期','決算月度'] };
+  function getColumns(){ return baseColumns.filter(c => !(c.optional && !state.hasAuditorName) && !(c.optionalName && !state.hasOptionalItem)).map(c => ({...c, label: c.key === 'optionalItem' ? state.optionalItemLabel : c.label})); }
+  function normalizeHeader(v){ return String(v ?? '').normalize('NFKC').replace(/[\s\u3000]+/g,'').replace(/[＿_]/g,'_').trim(); }
+  function parseNumber(v){ if(v===null||v===undefined||v==='') return null; if(typeof v==='number') return Number.isFinite(v)?v:null; const s=String(v).replace(/,/g,'').replace(/円/g,'').trim(); if(!s) return null; const n=Number(s); return Number.isFinite(n)?n:null; }
+  function fmtCurrency(v){ return (v===null||v===undefined||!Number.isFinite(v))?'-':Number(v).toLocaleString('ja-JP'); }
+  function fmtInteger(v){ return (v===null||v===undefined||!Number.isFinite(v))?'-':Number(v).toLocaleString('ja-JP'); }
+  function fmtPercent(v){ return (v===null||v===undefined||!Number.isFinite(v))?'-':(v*100).toFixed(2)+'%'; }
+  function median(nums){ const arr=nums.filter(v=>Number.isFinite(v)).sort((a,b)=>a-b); if(!arr.length) return null; const m=Math.floor(arr.length/2); return arr.length%2?arr[m]:(arr[m-1]+arr[m])/2; }
+  function escapeHtml(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;'); }
+  function fillSelect(select, headers, selectedValue=''){ const opts=['<option value="">（未設定）</option>'].concat(headers.map(h=>`<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`)); select.innerHTML=opts.join(''); if(selectedValue && headers.includes(selectedValue)) select.value=selectedValue; }
+  function setStatus(message,isError=false){ els.status.textContent=message; els.status.className=isError?'status error':'status'; }
+  function setMiniStatus(el, message, kind=''){ const cls=['mini-status']; if(kind)cls.push(kind); el.className=cls.join(' '); el.textContent=message; }
+  function detectPreferredSystemHeader(headers){ const preferred=headers.find(h=>{const n=normalizeHeader(h); return n===normalizeHeader('自計システム名')||n===normalizeHeader('自計ｼｽﾃﾑ名');}); if(preferred) return preferred; const second=headers.find(h=>normalizeHeader(h)===normalizeHeader('利用システム')); if(second) return second; return headers.find(h=>['財務基本システム名','財務基本ｼｽﾃﾑ名','システム名'].some(x=>normalizeHeader(h)===normalizeHeader(x))) || ''; }
+  function autoDetect(headers){ const hs=headers.map(h=>({original:h, normalized:normalizeHeader(h)})); const result={}; for(const [key, aliases] of Object.entries(aliasGroups)){ if(key==='systemName') continue; const as=aliases.map(normalizeHeader); let found=hs.find(h=>as.includes(h.normalized)); if(!found) found=hs.find(h=>as.some(a=>h.normalized.includes(a)||a.includes(h.normalized))); result[key]=found?found.original:''; } result.systemName=detectPreferredSystemHeader(headers); return result; }
+  function getMapping(){ return Object.fromEntries(Object.entries(els.mapping).map(([k,el])=>[k,el.value])); }
+  function avg(arr){ const nums=arr.filter(v=>Number.isFinite(v)); return nums.length?nums.reduce((s,v)=>s+v,0)/nums.length:null; }
+  function auditorAggregationEnabled(){ return els.auditorAggregationEnabled.value==='yes'; }
+  function mappingSheetEnabled(){ return els.mappingSheetEnabled.value==='yes'; }
+  function getAxisKey(){ return els.mappingSheetAxisSelect.value==='sales' ? 'sales' : 'monthlyFee'; }
+  function getAxisLabel(){ return getAxisKey()==='sales' ? '売上高' : '月次顧問料'; }
+  function isSelfAccounting(systemName){ const s=String(systemName||'').trim(); if(!s) return false; const n=normalizeHeader(s); return !['財務エントリ','未利用','[削除]','削除'].some(x=>n===normalizeHeader(x)); }
+  function getSelectedMappingScopeRows(){ const scope=els.mappingSheetScopeSelect.value; if(scope==='__all__' || !scope) return state.filteredRows; return state.filteredRows.filter(r=>String(r.auditorName||'').trim()===scope); }
+  function getSelectedMappingScopeLabel(){ const scope=els.mappingSheetScopeSelect.value; return scope==='__all__' || !scope ? '全体' : scope; }
+  function updateMappingScopeOptions(){ const names=Array.from(new Set(state.filteredRows.map(r=>String(r.auditorName||'').trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ja')); const current=els.mappingSheetScopeSelect.value || '__all__'; els.mappingSheetScopeSelect.innerHTML=['<option value="__all__">全体</option>'].concat(names.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`)).join(''); els.mappingSheetScopeSelect.value=names.includes(current)?current:'__all__'; setMiniStatus(els.mappingSheetScopeStatus, `全体または任意の監査担当者ごとの関与先マッピングシートを作成できます。横軸は ${getAxisLabel()} を中央値基準で判定します。候補数：${fmtInteger(names.length)} 名`, names.length?'ok':''); }
+  function buildMappingSheetData(){ const scopeRows=getSelectedMappingScopeRows(); if(!scopeRows.length) return null; const axisKey=getAxisKey(); const axisLabel=getAxisLabel(); const medianValue=median(scopeRows.map(r=>r[axisKey])); if(!Number.isFinite(medianValue)) return null; const rows=scopeRows.map(r=>({...r,_self:state.hasSystemName?isSelfAccounting(r.systemName):false,_highAxis:Number.isFinite(r[axisKey])?r[axisKey]>=medianValue:false})); return { scopeLabel:getSelectedMappingScopeLabel(), axisKey, axisLabel, medianValue, rows, selfHigh:rows.filter(r=>r._self&&r._highAxis).sort((a,b)=>(b[axisKey]??-1)-(a[axisKey]??-1)), selfLow:rows.filter(r=>r._self&&!r._highAxis).sort((a,b)=>(b[axisKey]??-1)-(a[axisKey]??-1)), nonSelfHigh:rows.filter(r=>!r._self&&r._highAxis).sort((a,b)=>(b[axisKey]??-1)-(a[axisKey]??-1)), nonSelfLow:rows.filter(r=>!r._self&&!r._highAxis).sort((a,b)=>(b[axisKey]??-1)-(a[axisKey]??-1)) }; }
+
+  async function exportMappingSheetExcel(){
+    if(!mappingSheetEnabled()) { alert('関与先マッピングシート機能が「利用しない」の設定です。'); return; }
+    if(typeof ExcelJS === 'undefined'){ alert('Excel出力ライブラリの読み込みに失敗しました。'); return; }
+    const data = buildMappingSheetData();
+    if(!data){ alert('Excel出力対象の関与先マッピングシートがありません。'); return; }
+
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('マッピングシート', { views:[{showGridLines:true}] });
+    ws.pageSetup = { orientation:'landscape', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:1, margins:{left:0.3,right:0.3,top:0.4,bottom:0.4,header:0.2,footer:0.2} };
+    ws.properties.defaultRowHeight = 18;
+
+    const widths = [6,10,24,14,14,16,12,4,6,10,24,14,14,16,12];
+    widths.forEach((w,i)=>ws.getColumn(i+1).width = w);
+
+    const styles = {
+      title:{ font:{bold:true,size:18,color:{argb:'FFFFFFFF'}}, fill:{type:'pattern',pattern:'solid',fgColor:{argb:'3D8A20'}}, alignment:{horizontal:'center',vertical:'middle'}, border:{top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}} },
+      axisTop:{ font:{bold:true,size:14,color:{argb:'FFFFFFFF'}}, fill:{type:'pattern',pattern:'solid',fgColor:{argb:'3D8A20'}}, alignment:{horizontal:'center',vertical:'middle'}, border:{top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}} },
+      axisLeftSelf:{ font:{bold:true,size:18,color:{argb:'FFFFFFFF'}}, fill:{type:'pattern',pattern:'solid',fgColor:{argb:'0E2D6D'}}, alignment:{horizontal:'center',vertical:'middle',textRotation:90}, border:{top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}} },
+      axisLeftNon:{ font:{bold:true,size:18,color:{argb:'FF111111'}}, fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFF200'}}, alignment:{horizontal:'center',vertical:'middle',textRotation:90}, border:{top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}} },
+      headSelf:{ font:{bold:true,color:{argb:'FF2F69A1'}}, fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFE8F2FF'}}, alignment:{horizontal:'left',vertical:'middle'}, border:{top:{style:'thin',color:{argb:'FF6AA5E8'}},left:{style:'thin',color:{argb:'FF6AA5E8'}},bottom:{style:'thin',color:{argb:'FF6AA5E8'}},right:{style:'thin',color:{argb:'FF6AA5E8'}}} },
+      headNon:{ font:{bold:true,color:{argb:'FF8F7A00'}}, fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF9D9'}}, alignment:{horizontal:'left',vertical:'middle'}, border:{top:{style:'thin',color:{argb:'FFE0BB25'}},left:{style:'thin',color:{argb:'FFE0BB25'}},bottom:{style:'thin',color:{argb:'FFE0BB25'}},right:{style:'thin',color:{argb:'FFE0BB25'}}} },
+      thSelf:{ font:{bold:true}, fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFFFF'}}, alignment:{horizontal:'center',vertical:'middle'}, border:{top:{style:'thin',color:{argb:'FF6AA5E8'}},left:{style:'thin',color:{argb:'FF6AA5E8'}},bottom:{style:'thin',color:{argb:'FF6AA5E8'}},right:{style:'thin',color:{argb:'FF6AA5E8'}}} },
+      thNon:{ font:{bold:true}, fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFEF2'}}, alignment:{horizontal:'center',vertical:'middle'}, border:{top:{style:'thin',color:{argb:'FFE0BB25'}},left:{style:'thin',color:{argb:'FFE0BB25'}},bottom:{style:'thin',color:{argb:'FFE0BB25'}},right:{style:'thin',color:{argb:'FFE0BB25'}}} },
+      tdSelf:{ fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFD9EBFF'}}, alignment:{vertical:'middle',horizontal:'left'}, border:{top:{style:'thin',color:{argb:'FF8CC0EF'}},left:{style:'thin',color:{argb:'FF8CC0EF'}},bottom:{style:'thin',color:{argb:'FF8CC0EF'}},right:{style:'thin',color:{argb:'FF8CC0EF'}}} },
+      tdNon:{ fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF8CF'}}, alignment:{vertical:'middle',horizontal:'left'}, border:{top:{style:'thin',color:{argb:'FFE7CC4D'}},left:{style:'thin',color:{argb:'FFE7CC4D'}},bottom:{style:'thin',color:{argb:'FFE7CC4D'}},right:{style:'thin',color:{argb:'FFE7CC4D'}}} },
+      info:{ font:{bold:true}, alignment:{horizontal:'left',vertical:'middle'}, border:{top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}} }
+    };
+
+    const applyStyleRange = (r1,c1,r2,c2,style) => {
+      for(let r=r1;r<=r2;r++) for(let c=c1;c<=c2;c++) Object.assign(ws.getCell(r,c), { style: JSON.parse(JSON.stringify(style)) });
+    };
+    const cell = (r,c,v,style)=>{ const cc=ws.getCell(r,c); cc.value=v; if(style) cc.style = JSON.parse(JSON.stringify(style)); return cc; };
+
+    ws.mergeCells(1,1,1,15); cell(1,1,'関与先マッピングシート',styles.title); ws.getRow(1).height = 28;
+    cell(2,1,'作成対象',styles.info); cell(2,2,data.scopeLabel,styles.info); cell(2,4,`${data.axisLabel}中央値`,styles.info); cell(2,5,data.medianValue,styles.info); cell(2,7,'横軸',styles.info); cell(2,8,data.axisLabel,styles.info);
+
+    ws.mergeCells(3,1,3,1); cell(3,1,'',styles.axisTop);
+    ws.mergeCells(3,2,3,8); cell(3,2,`${data.axisLabel} 低群   < 中央値（${fmtCurrency(data.medianValue)}）`,styles.axisTop);
+    ws.mergeCells(3,9,3,15); cell(3,9,`${data.axisLabel} 高群   ≥ 中央値（${fmtCurrency(data.medianValue)}）`,styles.axisTop);
+    ws.getRow(3).height = 24;
+
+    const header = ['行','コード','関与先名',data.axisLabel,'年間顧問料比率','利用システム','監査担当'];
+    const maxRows = Math.max(data.selfLow.length, data.selfHigh.length, data.nonSelfLow.length, data.nonSelfHigh.length, 20);
+    const topStart = 4;
+    const bottomStart = topStart + maxRows + 3;
+
+    const writeQuadrant = (startRow, startCol, title, subtitle, rows, theme) => {
+      const headStyle = theme==='self' ? styles.headSelf : styles.headNon;
+      const thStyle = theme==='self' ? styles.thSelf : styles.thNon;
+      const tdStyle = theme==='self' ? styles.tdSelf : styles.tdNon;
+      ws.mergeCells(startRow, startCol, startRow, startCol+6); cell(startRow,startCol,title,headStyle);
+      ws.mergeCells(startRow+1, startCol, startRow+1, startCol+6); cell(startRow+1,startCol,subtitle,headStyle);
+      header.forEach((h,i)=>cell(startRow+2,startCol+i,h,thStyle));
+      for(let i=0;i<maxRows;i++){
+        const r = rows[i];
+        const values = r ? [i+1, r.clientCode ?? '', r.clientName ?? '', Number.isFinite(r[data.axisKey])?r[data.axisKey]:'', Number.isFinite(r.advisoryRatio)?r.advisoryRatio:'', r.systemName ?? '', r.auditorName ?? ''] : [i+1,'','','','','',''];
+        values.forEach((v,j)=>{
+          const c = cell(startRow+3+i, startCol+j, v, tdStyle);
+          if(j===3 && Number.isFinite(v)) c.numFmt = '#,##0';
+          if(j===4 && Number.isFinite(v)) c.numFmt = '0.00%';
+          c.alignment = { vertical:'middle', horizontal: j>=3 && j<=4 ? 'right' : 'left' };
+        });
+      }
+    };
+
+    ws.mergeCells(topStart,1,bottomStart-1,1); cell(topStart,1,'自計化',styles.axisLeftSelf);
+    ws.mergeCells(bottomStart,1,bottomStart+maxRows+2,1); cell(bottomStart,1,'未自計化',styles.axisLeftNon);
+
+    writeQuadrant(topStart,2,`自計化 × ${data.axisLabel}低群`,`${data.axisLabel} < 中央値`,data.selfLow,'self');
+    writeQuadrant(topStart,9,`自計化 × ${data.axisLabel}高群`,`${data.axisLabel} ≥ 中央値`,data.selfHigh,'self');
+    writeQuadrant(bottomStart,2,`未自計化 × ${data.axisLabel}低群`,`${data.axisLabel} < 中央値`,data.nonSelfLow,'non');
+    writeQuadrant(bottomStart,9,`未自計化 × ${data.axisLabel}高群`,`${data.axisLabel} ≥ 中央値`,data.nonSelfHigh,'non');
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const a = document.createElement('a');
+    const axisSafe = data.axisLabel.replace(/[\\/:*?"<>|]/g,'_');
+    const scopeSafe = String(data.scopeLabel || '全体').replace(/[\\/:*?"<>|]/g,'_');
+    a.href = URL.createObjectURL(blob);
+    a.download = `関与先マッピングシート_帳票_${axisSafe}_${scopeSafe}.xlsx`;
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function updateFeatureNotice(){ const parts=[]; if(auditorAggregationEnabled()) parts.push(els.mapping.auditorName.value?'監査担当者別集計を利用します。':'監査担当者別集計は監査担当者名が未設定のため表示できません。'); else parts.push('監査担当者別集計は利用しません。'); if(mappingSheetEnabled()) parts.push(els.mapping.systemName.value?'関与先マッピングシートを利用します。':'関与先マッピングシートは利用システム未設定のため全件を未自計化として扱います。'); else parts.push('関与先マッピングシートは利用しません。'); const kind=(!els.mapping.auditorName.value&&auditorAggregationEnabled())||(!els.mapping.systemName.value&&mappingSheetEnabled())?'error':'ok'; setMiniStatus(els.featureStatus, parts.join(' '), kind); }
+  function applyMapping(){ const map=getMapping(); const missing=['clientCode','clientName','sales','monthlyFee'].filter(k=>!map[k]); state.hasAuditorName=!!map.auditorName; state.hasSystemName=!!map.systemName; state.hasOptionalItem=!!map.optionalItem; state.optionalItemLabel=map.optionalItem || '任意項目'; els.optionalFilterLabel.textContent=state.hasOptionalItem?state.optionalItemLabel:'任意項目'; els.optionalFilterWrap.classList.toggle('hidden',!state.hasOptionalItem); state.mappedRows=state.rawRows.map(row=>{ const sales=map.sales?parseNumber(row[map.sales]):null; const monthlyFee=map.monthlyFee?parseNumber(row[map.monthlyFee]):null; const settlementFee=map.settlementFee?parseNumber(row[map.settlementFee]):null; const annualAdvisory=Number.isFinite(monthlyFee)?monthlyFee*12:null; const annualTotalFee=(Number.isFinite(annualAdvisory)||Number.isFinite(settlementFee))?(annualAdvisory??0)+(settlementFee??0):null; const advisoryRatio=(Number.isFinite(sales)&&Number.isFinite(annualAdvisory))?annualAdvisory/sales:null; const totalFeeRatio=(Number.isFinite(sales)&&Number.isFinite(annualTotalFee))?annualTotalFee/sales:null; return { clientCode:map.clientCode?(row[map.clientCode]??''):'', clientName:map.clientName?(row[map.clientName]??''):'', auditorName:map.auditorName?(row[map.auditorName]??''):'', systemName:map.systemName?(row[map.systemName]??''):'', optionalItem:map.optionalItem?(row[map.optionalItem]??''):'', fiscalMonth:map.fiscalMonth?(row[map.fiscalMonth]??''):'', sales, monthlyFee, settlementFee, annualAdvisory, annualTotalFee, advisoryRatio, totalFeeRatio }; }).filter(r=>[r.clientCode,r.clientName,r.sales,r.monthlyFee,r.settlementFee,r.optionalItem,r.fiscalMonth,r.auditorName,r.systemName].some(v=>v!==''&&v!==null&&v!==undefined)); updateFeatureNotice(); populateFilters(); renderTableHeader(); filterAndRender(); if(missing.length) setStatus(`必須項目の一部が未設定ですが、不完全な形でマッピングを作成しました：${missing.join('、')}`,true); else setStatus(`分析対象 ${state.mappedRows.length.toLocaleString('ja-JP')} 件を読み込みました。任意機能は設定に応じて表示します。`); }
+  function populateFilters(){ const optionalValues=Array.from(new Set(state.mappedRows.map(r=>String(r.optionalItem||'').trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ja')); const months=Array.from(new Set(state.mappedRows.map(r=>String(r.fiscalMonth||'').trim()).filter(Boolean))).sort((a,b)=>String(a).localeCompare(String(b),'ja')); els.optionalFilter.innerHTML='<option value="">すべて</option>'+optionalValues.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join(''); els.fiscalMonthFilter.innerHTML='<option value="">すべて</option>'+months.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join(''); }
+  function renderTableHeader(){ const cols=getColumns(); els.resultTableHead.innerHTML=`<tr>${cols.map(c=>{const cls=['fixed-left',c.className||''].join(' ').trim(); return `<th class="${escapeHtml(cls)}" data-key="${escapeHtml(c.key)}" data-type="${escapeHtml(c.type)}">${escapeHtml(c.label)}</th>`;}).join('')}</tr>`; els.resultTableHead.querySelectorAll('th').forEach(th=>th.addEventListener('click',()=>{const key=th.dataset.key; if(!key) return; if(state.sortKey===key) state.sortDir=state.sortDir==='asc'?'desc':'asc'; else {state.sortKey=key; state.sortDir=th.dataset.type==='text'?'asc':'desc';} filterAndRender();})); }
+  function sortRows(){ const key=state.sortKey; const dir=state.sortDir==='asc'?1:-1; state.filteredRows.sort((a,b)=>{const av=a[key], bv=b[key]; const an=av===null||av===undefined||av==='', bn=bv===null||bv===undefined||bv===''; if(an&&bn) return 0; if(an) return 1; if(bn) return -1; if(typeof av==='number'&&typeof bv==='number') return (av-bv)*dir; return String(av).localeCompare(String(bv),'ja')*dir;}); }
+  function filterAndRender(){ const kw=els.keyword.value.trim().toLowerCase(), optionalFilter=els.optionalFilter.value, fiscalMonth=els.fiscalMonthFilter.value, minRatio=parseNumber(els.minRatio.value); state.filteredRows=state.mappedRows.filter(r=>{ const targets=[r.clientCode,r.clientName,r.auditorName,r.optionalItem,r.fiscalMonth,r.systemName]; return (!kw||targets.some(v=>String(v??'').toLowerCase().includes(kw))) && (!optionalFilter||String(r.optionalItem)===optionalFilter) && (!fiscalMonth||String(r.fiscalMonth)===fiscalMonth) && ((minRatio===null) || (Number.isFinite(r.advisoryRatio)&&r.advisoryRatio>=minRatio/100)); }); updateMappingScopeOptions(); sortRows(); renderSummary(); renderTable(); renderAuditorAggregation(); renderMappingSheet(); }
+  function renderSummary(){ els.sumCount.textContent=fmtInteger(state.filteredRows.length); els.sumMonthly.textContent=fmtCurrency(avg(state.filteredRows.map(r=>r.monthlyFee))); els.sumRatio.textContent=fmtPercent(avg(state.filteredRows.map(r=>r.advisoryRatio))); els.sumTotalRatio.textContent=fmtPercent(avg(state.filteredRows.map(r=>r.totalFeeRatio))); }
+  function renderTable(){ const cols=getColumns(); const rowsHtml=state.filteredRows.map(r=>`<tr>${cols.map(col=>{const rawVal=r[col.key]; let val=rawVal; if(col.type==='number') val=fmtCurrency(rawVal); else if(col.type==='percent') val=fmtPercent(rawVal); else val=escapeHtml(String(rawVal??'')); const hasValue=(col.type==='number'||col.type==='percent')?Number.isFinite(rawVal):String(rawVal??'').trim()!==''; const baseHighlight=hasValue?(col.className||''):''; const extraClass=(col.key==='annualTotalFee'&&Number.isFinite(r.annualTotalFee)&&Number.isFinite(r.annualAdvisory)&&r.annualTotalFee!==r.annualAdvisory)?'col-annualAdvisory':''; const cls=['fixed-left',baseHighlight,extraClass].join(' ').trim(); return `<td class="${escapeHtml(cls)}">${val}</td>`;}).join('')}</tr>`).join(''); els.resultTableBody.innerHTML=rowsHtml||`<tr><td colspan="${cols.length}" style="text-align:center;">表示対象がありません。</td></tr>`; }
+  function renderAuditorAggregation(){ if(!auditorAggregationEnabled()){ setMiniStatus(els.auditorAggregationMessage,'監査担当者別集計は「利用しない」の設定です。'); els.auditorAggregationTableHead.innerHTML=''; els.auditorAggregationTableBody.innerHTML='<tr><td style="text-align:center;">表示対象がありません。</td></tr>'; return; } if(!state.hasAuditorName){ setMiniStatus(els.auditorAggregationMessage,'監査担当者名がマッピングされていないため、監査担当者別集計結果は表示できません。','error'); els.auditorAggregationTableHead.innerHTML=''; els.auditorAggregationTableBody.innerHTML='<tr><td style="text-align:center;">表示対象がありません。</td></tr>'; return; } const groups=new Map(); state.filteredRows.forEach(r=>{const key=String(r.auditorName||'').trim()||'（未設定）'; if(!groups.has(key)) groups.set(key,{auditorName:key,count:0,monthlyFees:[],annualAdvisories:[],annualTotalFees:[],advisoryRatios:[],totalFeeRatios:[],sumAnnualTotalFee:0}); const g=groups.get(key); g.count++; if(Number.isFinite(r.monthlyFee)) g.monthlyFees.push(r.monthlyFee); if(Number.isFinite(r.annualAdvisory)) g.annualAdvisories.push(r.annualAdvisory); if(Number.isFinite(r.annualTotalFee)){g.annualTotalFees.push(r.annualTotalFee); g.sumAnnualTotalFee+=r.annualTotalFee;} if(Number.isFinite(r.advisoryRatio)) g.advisoryRatios.push(r.advisoryRatio); if(Number.isFinite(r.totalFeeRatio)) g.totalFeeRatios.push(r.totalFeeRatio);}); const rows=Array.from(groups.values()).map(g=>({auditorName:g.auditorName,count:g.count,avgMonthlyFee:avg(g.monthlyFees),avgAnnualAdvisory:avg(g.annualAdvisories),avgAnnualTotalFee:avg(g.annualTotalFees),avgAdvisoryRatio:avg(g.advisoryRatios),avgTotalFeeRatio:avg(g.totalFeeRatios),sumAnnualTotalFee:g.sumAnnualTotalFee})).sort((a,b)=>{const au=a.auditorName==='（未設定）', bu=b.auditorName==='（未設定）'; if(au&&!bu) return 1; if(!au&&bu) return -1; return (b.count-a.count)||String(a.auditorName).localeCompare(String(b.auditorName),'ja');}); setMiniStatus(els.auditorAggregationMessage,`監査担当者別集計を表示中です。対象担当者数：${fmtInteger(rows.length)} 名`,'ok'); els.auditorAggregationTableHead.innerHTML=`<tr>${aggregateColumns.map(c=>{const cls=[c.type==='text'?'fixed-left':'',c.className||''].join(' ').trim(); return `<th class="${escapeHtml(cls)}">${escapeHtml(c.label)}</th>`;}).join('')}</tr>`; els.auditorAggregationTableBody.innerHTML=rows.map(r=>`<tr>${aggregateColumns.map(c=>{const rawVal=r[c.key]; let val=rawVal; if(c.type==='number') val=fmtCurrency(rawVal); else if(c.type==='integer') val=fmtInteger(rawVal); else if(c.type==='percent') val=fmtPercent(rawVal); else val=escapeHtml(String(rawVal??'')); const hasValue=(c.type==='number'||c.type==='percent'||c.type==='integer')?Number.isFinite(rawVal):(String(rawVal??'').trim()!==''&&String(rawVal??'').trim()!=='（未設定）'); const colorClass=hasValue?(c.className||''):''; const cls=[c.type==='text'?'fixed-left':'',colorClass].join(' ').trim(); return `<td class="${escapeHtml(cls)}">${val}</td>`;}).join('')}</tr>`).join('') || '<tr><td colspan="8" style="text-align:center;">表示対象がありません。</td></tr>'; }
+  function quadrantTable(title, subtitle, rows, quadrantClass, axisLabel, axisKey){ const body=rows.length?rows.map((r,idx)=>`<tr><td>${fmtInteger(idx+1)}</td><td class="fixed-left">${escapeHtml(String(r.clientCode??''))}</td><td class="fixed-left">${escapeHtml(String(r.clientName??''))}</td><td>${fmtCurrency(r[axisKey])}</td><td>${fmtPercent(r.advisoryRatio)}</td><td class="fixed-left">${escapeHtml(String(r.systemName??''))}</td><td class="fixed-left">${escapeHtml(String(r.auditorName??''))}</td></tr>`).join(''):'<tr><td colspan="7" style="text-align:center;">該当データがありません。</td></tr>'; return `<div class="quadrant-card ${quadrantClass}"><div class="quadrant-head"><div><div>${escapeHtml(title)}</div><div class="subcap">${escapeHtml(subtitle)}</div></div><div>${fmtInteger(rows.length)}件</div></div><div class="quadrant-table-wrap"><table class="quadrant-table"><thead><tr><th>行</th><th class="fixed-left">コード</th><th class="fixed-left">関与先名</th><th>${escapeHtml(axisLabel)}</th><th>年間顧問料比率</th><th class="fixed-left">利用システム</th><th class="fixed-left">監査担当</th></tr></thead><tbody>${body}</tbody></table></div></div>`; }
+  function renderMappingSheet(){ if(!mappingSheetEnabled()){ setMiniStatus(els.mappingSheetMessage,'関与先マッピングシートは「利用しない」の設定です。'); els.mappingSheetResult.innerHTML=''; return; } const data=buildMappingSheetData(); if(!data){ setMiniStatus(els.mappingSheetMessage,'表示対象データがないため、関与先マッピングシートを作成できません。','error'); els.mappingSheetResult.innerHTML=''; return; } const auditorNames=Array.from(new Set(data.rows.map(r=>String(r.auditorName||'').trim()).filter(Boolean))); const auditorLabel=data.scopeLabel==='全体'?(auditorNames.length===1?auditorNames[0]:(auditorNames.length?'複数':'未設定')):data.scopeLabel; const nonSelfRule=state.hasSystemName?'利用システムが空欄または財務エントリを未自計化として判定しています。':'利用システムが未設定のため、全件を未自計化として扱っています。'; setMiniStatus(els.mappingSheetMessage,`関与先マッピングシートを表示中です。対象：${data.scopeLabel} / 横軸：${data.axisLabel} / 中央値：${fmtCurrency(data.medianValue)} / 監査担当者表示：${auditorLabel}。${nonSelfRule}`,state.hasSystemName?'ok':'error'); const summaryHtml=`<div class="mapping-sheet-summary"><div class="sheet-mini-card"><div class="k"><span class="chip self">自計化</span> × ${data.axisLabel}低群</div><div class="v">${fmtInteger(data.selfLow.length)}</div></div><div class="sheet-mini-card"><div class="k"><span class="chip self">自計化</span> × ${data.axisLabel}高群</div><div class="v">${fmtInteger(data.selfHigh.length)}</div></div><div class="sheet-mini-card"><div class="k"><span class="chip nonself">未自計化</span> × ${data.axisLabel}低群</div><div class="v">${fmtInteger(data.nonSelfLow.length)}</div></div><div class="sheet-mini-card"><div class="k"><span class="chip nonself">未自計化</span> × ${data.axisLabel}高群</div><div class="v">${fmtInteger(data.nonSelfHigh.length)}</div></div></div>`; const layoutHtml=`<div class="matrix-title"><div class="main">関与先マッピングシート</div><div class="small">作成対象：${escapeHtml(data.scopeLabel)} / 横軸：${escapeHtml(data.axisLabel)}（中央値 ${fmtCurrency(data.medianValue)}） / 縦軸：自計化</div></div><div class="matrix-layout"><div class="axis-top-spacer"></div><div class="axis-top"><span>${escapeHtml(data.axisLabel)} 低群</span><small>&lt; 中央値（${fmtCurrency(data.medianValue)}）</small></div><div class="axis-top"><span>${escapeHtml(data.axisLabel)} 高群</span><small>≥ 中央値（${fmtCurrency(data.medianValue)}）</small></div><div class="axis-left self">自計化</div>${quadrantTable(`自計化 × ${data.axisLabel}低群`,`${data.axisLabel} < 中央値`,data.selfLow,'self',data.axisLabel,data.axisKey)}${quadrantTable(`自計化 × ${data.axisLabel}高群`,`${data.axisLabel} ≥ 中央値`,data.selfHigh,'self',data.axisLabel,data.axisKey)}<div class="axis-left nonself">未自計化</div>${quadrantTable(`未自計化 × ${data.axisLabel}低群`,`${data.axisLabel} < 中央値`,data.nonSelfLow,'nonself',data.axisLabel,data.axisKey)}${quadrantTable(`未自計化 × ${data.axisLabel}高群`,`${data.axisLabel} ≥ 中央値`,data.nonSelfHigh,'nonself',data.axisLabel,data.axisKey)}</div>`; els.mappingSheetResult.innerHTML=`${summaryHtml}${layoutHtml}`; }
+  function attachEvents(){ els.fileInput.addEventListener('change', async e=>{ const file=e.target.files?.[0]; if(!file) return; els.fileName.textContent=file.name; try { const data=await file.arrayBuffer(); const wb=XLSX.read(data,{type:'array'}); const ws=wb.Sheets[wb.SheetNames[0]]; const rows=XLSX.utils.sheet_to_json(ws,{defval:'',raw:false}); if(!rows.length){ setStatus('データ行が見つかりませんでした。',true); return; } state.rawRows=rows; state.headers=Object.keys(rows[0]); const detected=autoDetect(state.headers); Object.entries(els.mapping).forEach(([key,select])=>fillSelect(select,state.headers,detected[key]||'')); const missingCore=['clientCode','clientName','sales','monthlyFee'].filter(k=>!detected[k]); updateFeatureNotice(); if(missingCore.length) setStatus('一部の必須項目を自動認識できませんでしたが、不完全な形でマッピングを作成できます：'+missingCore.join('、'),true); else setStatus('自動認識が完了しました。内容を確認して「マッピングを反映して分析」を押してください。'); } catch(err){ console.error(err); setStatus('Excelの読込に失敗しました。ファイル形式をご確認ください。',true); } }); els.applyBtn.addEventListener('click', applyMapping); [els.auditorAggregationEnabled,els.mappingSheetEnabled,els.mapping.auditorName,els.mapping.systemName,els.mappingSheetAxisSelect].forEach(el=>el.addEventListener('change',()=>{ updateFeatureNotice(); updateMappingScopeOptions(); renderAuditorAggregation(); renderMappingSheet(); })); [els.keyword,els.optionalFilter,els.fiscalMonthFilter,els.minRatio,els.mappingSheetScopeSelect].forEach(el=>{ el.addEventListener('input', filterAndRender); el.addEventListener('change', filterAndRender); }); els.mappingSheetExportBtn.addEventListener('click', exportMappingSheetExcel); document.querySelectorAll('.toggle-btn[data-target]').forEach(btn=>btn.addEventListener('click',()=>{ const body=document.getElementById(btn.dataset.target); const hidden=body.classList.toggle('hidden'); btn.textContent=hidden?'再表示':'非表示'; })); }
+  els.optionalFilterWrap.classList.add('hidden'); attachEvents();
+})();
+</script>
+</body>
+</html>
